@@ -1,0 +1,150 @@
+<?php
+require_once __DIR__ . '/db.php';
+
+$action = isset($_GET['action']) ? $_GET['action'] : '';
+$inputData = json_decode(file_get_contents('php://input'), true);
+
+switch ($action) {
+
+    // 1. LOGIN
+    case 'login':
+        $username = trim($inputData['username'] ?? '');
+        $password = trim($inputData['password'] ?? '');
+
+        if (empty($username) || empty($password)) {
+            http_response_code(400);
+            echo json_encode(["success" => false, "message" => "Informe usuário e senha."]);
+            exit();
+        }
+
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ?");
+        $stmt->execute([$username]);
+        $user = $stmt->fetch();
+
+        if ($user && (password_verify($password, $user['password']) || $password === $user['password'])) {
+            unset($user['password']); // Remove password from output
+            echo json_encode([
+                "success" => true,
+                "user" => $user,
+                "token" => base64_encode(json_encode($user))
+            ]);
+        } else {
+            http_response_code(401);
+            echo json_encode(["success" => false, "message" => "Usuário ou senha incorretos."]);
+        }
+        break;
+
+    // 2. ADMIN - GET ALL USERS
+    case 'get_users':
+        $stmt = $pdo->query("SELECT id, username, name, role, created_at FROM users ORDER BY id DESC");
+        $users = $stmt->fetchAll();
+        echo json_encode(["success" => true, "users" => $users]);
+        break;
+
+    // 3. ADMIN - CREATE USER
+    case 'create_user':
+        $username = trim($inputData['username'] ?? '');
+        $password = trim($inputData['password'] ?? '');
+        $name = trim($inputData['name'] ?? '');
+        $role = trim($inputData['role'] ?? 'user');
+
+        if (empty($username) || empty($password) || empty($name)) {
+            http_response_code(400);
+            echo json_encode(["success" => false, "message" => "Preencha todos os campos obrigatórios."]);
+            exit();
+        }
+
+        try {
+            $hashed = password_hash($password, PASSWORD_DEFAULT);
+            $stmt = $pdo->prepare("INSERT INTO users (username, password, name, role) VALUES (?, ?, ?, ?)");
+            $stmt->execute([$username, $hashed, $name, $role]);
+            echo json_encode(["success" => true, "message" => "Usuário cadastrado com sucesso!"]);
+        } catch (PDOException $e) {
+            http_response_code(400);
+            echo json_encode(["success" => false, "message" => "Usuário já existente."]);
+        }
+        break;
+
+    // 4. ADMIN - DELETE USER
+    case 'delete_user':
+        $userId = intval($inputData['userId'] ?? 0);
+        if ($userId > 0) {
+            $stmt = $pdo->prepare("DELETE FROM users WHERE id = ? AND role != 'admin'");
+            $stmt->execute([$userId]);
+            echo json_encode(["success" => true, "message" => "Usuário removido."]);
+        } else {
+            http_response_code(400);
+            echo json_encode(["success" => false, "message" => "ID inválido."]);
+        }
+        break;
+
+    // 5. GET USER ENTRIES
+    case 'get_entries':
+        $userId = intval($_GET['userId'] ?? 0);
+        if ($userId > 0) {
+            $stmt = $pdo->prepare("SELECT * FROM daily_entries WHERE user_id = ? ORDER BY date DESC");
+            $stmt->execute([$userId]);
+            $entries = $stmt->fetchAll();
+
+            // Decode JSON strings
+            foreach ($entries as &$entry) {
+                $entry['appEarnings'] = json_decode($entry['app_earnings'], true);
+                $entry['expenses'] = json_decode($entry['expenses'], true);
+                $entry['totals'] = json_decode($entry['totals'], true);
+                $entry['totalKm'] = floatval($entry['total_km']);
+                $entry['startTime'] = $entry['start_time'];
+                $entry['endTime'] = $entry['end_time'];
+                $entry['pauseMinutes'] = intval($entry['pause_minutes']);
+                $entry['netHours'] = floatval($entry['net_hours']);
+                $entry['fuelType'] = $entry['fuel_type'];
+                $entry['fuelPrice'] = floatval($entry['fuel_price']);
+                $entry['fuelTotal'] = floatval($entry['fuel_total']);
+                $entry['carAvgKml'] = floatval($entry['car_avg_kml']);
+            }
+
+            echo json_encode(["success" => true, "entries" => $entries]);
+        } else {
+            echo json_encode(["success" => true, "entries" => []]);
+        }
+        break;
+
+    // 6. SAVE DAILY ENTRY
+    case 'save_entry':
+        $userId = intval($inputData['userId'] ?? 0);
+        $entryId = $inputData['id'] ?? ('entry_' . time());
+        $date = $inputData['date'] ?? date('Y-m-d');
+        $appEarnings = json_encode($inputData['appEarnings'] ?? []);
+        $totalKm = floatval($inputData['totalKm'] ?? 0);
+        $startTime = $inputData['startTime'] ?? '';
+        $endTime = $inputData['endTime'] ?? '';
+        $pauseMinutes = intval($inputData['pauseMinutes'] ?? 0);
+        $netHours = floatval($inputData['netHours'] ?? 0);
+        $fuelType = $inputData['fuelType'] ?? 'gasolina';
+        $fuelPrice = floatval($inputData['fuelPrice'] ?? 0);
+        $fuelTotal = floatval($inputData['fuelTotal'] ?? 0);
+        $carAvgKml = floatval($inputData['carAvgKml'] ?? 0);
+        $expenses = json_encode($inputData['expenses'] ?? []);
+        $totals = json_encode($inputData['totals'] ?? []);
+
+        if ($userId <= 0) {
+            http_response_code(400);
+            echo json_encode(["success" => false, "message" => "Usuário não autenticado."]);
+            exit();
+        }
+
+        $stmt = $pdo->prepare("REPLACE INTO daily_entries 
+            (id, user_id, date, app_earnings, total_km, start_time, end_time, pause_minutes, net_hours, fuel_type, fuel_price, fuel_total, car_avg_kml, expenses, totals) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        
+        $stmt->execute([
+            $entryId, $userId, $date, $appEarnings, $totalKm, $startTime, $endTime, $pauseMinutes, 
+            $netHours, $fuelType, $fuelPrice, $fuelTotal, $carAvgKml, $expenses, $totals
+        ]);
+
+        echo json_encode(["success" => true, "message" => "Jornada salva com sucesso!"]);
+        break;
+
+    default:
+        echo json_encode(["status" => "API ControlDriver Ativa", "autor" => "Ricardo Lira"]);
+        break;
+}
