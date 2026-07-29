@@ -6,7 +6,7 @@ $inputData = json_decode(file_get_contents('php://input'), true);
 
 switch ($action) {
 
-    // 1. LOGIN
+    // 1. LOGIN (Busca insensível a maiúsculas/minúsculas e sem espaços extras)
     case 'login':
         $username = trim($inputData['username'] ?? '');
         $password = trim($inputData['password'] ?? '');
@@ -17,33 +17,39 @@ switch ($action) {
             exit();
         }
 
-        $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ?");
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE LOWER(TRIM(username)) = LOWER(TRIM(?))");
         $stmt->execute([$username]);
         $user = $stmt->fetch();
 
-        if ($user && (password_verify($password, $user['password']) || $password === $user['password'])) {
-            unset($user['password']); // Remove password from output
-            echo json_encode([
-                "success" => true,
-                "user" => $user,
-                "token" => base64_encode(json_encode($user))
-            ]);
-        } else {
-            http_response_code(401);
-            echo json_encode(["success" => false, "message" => "Usuário ou senha incorretos."]);
+        if ($user) {
+            $dbPass = $user['password'];
+            $passValid = password_verify($password, $dbPass) || ($password === $dbPass) || (password_verify(trim($password), $dbPass));
+
+            if ($passValid) {
+                unset($user['password']); // Remove a hash do retorno por segurança
+                echo json_encode([
+                    "success" => true,
+                    "user" => $user,
+                    "token" => base64_encode(json_encode($user))
+                ]);
+                exit();
+            }
         }
+
+        http_response_code(401);
+        echo json_encode(["success" => false, "message" => "Usuário ou senha incorretos."]);
         break;
 
-    // 2. ADMIN - GET ALL USERS
+    // 2. ADMIN - LISTAR USUÁRIOS
     case 'get_users':
         $stmt = $pdo->query("SELECT id, username, name, role, created_at FROM users ORDER BY id DESC");
         $users = $stmt->fetchAll();
         echo json_encode(["success" => true, "users" => $users]);
         break;
 
-    // 3. ADMIN - CREATE USER
+    // 3. ADMIN - CRIAR USUÁRIO
     case 'create_user':
-        $username = trim($inputData['username'] ?? '');
+        $username = strtolower(trim($inputData['username'] ?? ''));
         $password = trim($inputData['password'] ?? '');
         $name = trim($inputData['name'] ?? '');
         $role = trim($inputData['role'] ?? 'user');
@@ -58,14 +64,31 @@ switch ($action) {
             $hashed = password_hash($password, PASSWORD_DEFAULT);
             $stmt = $pdo->prepare("INSERT INTO users (username, password, name, role) VALUES (?, ?, ?, ?)");
             $stmt->execute([$username, $hashed, $name, $role]);
-            echo json_encode(["success" => true, "message" => "Usuário cadastrado com sucesso!"]);
+            echo json_encode(["success" => true, "message" => "Usuário \"$username\" cadastrado com sucesso!"]);
         } catch (PDOException $e) {
             http_response_code(400);
-            echo json_encode(["success" => false, "message" => "Usuário já existente."]);
+            echo json_encode(["success" => false, "message" => "O nome de usuário \"$username\" já existe."]);
         }
         break;
 
-    // 4. ADMIN - DELETE USER
+    // 4. ADMIN - REDEFINIR SENHA DE UM MOTORISTA
+    case 'reset_password':
+        $userId = intval($inputData['userId'] ?? 0);
+        $newPassword = trim($inputData['newPassword'] ?? '');
+
+        if ($userId <= 0 || empty($newPassword)) {
+            http_response_code(400);
+            echo json_encode(["success" => false, "message" => "Preencha a nova senha."]);
+            exit();
+        }
+
+        $hashed = password_hash($newPassword, PASSWORD_DEFAULT);
+        $stmt = $pdo->prepare("UPDATE users SET password = ? WHERE id = ?");
+        $stmt->execute([$hashed, $userId]);
+        echo json_encode(["success" => true, "message" => "Senha alterada com sucesso!"]);
+        break;
+
+    // 5. ADMIN - DELETAR USUÁRIO
     case 'delete_user':
         $userId = intval($inputData['userId'] ?? 0);
         if ($userId > 0) {
@@ -78,7 +101,7 @@ switch ($action) {
         }
         break;
 
-    // 5. GET USER ENTRIES
+    // 6. BUSCAR JORNADAS DO USUÁRIO
     case 'get_entries':
         $userId = intval($_GET['userId'] ?? 0);
         if ($userId > 0) {
@@ -86,7 +109,6 @@ switch ($action) {
             $stmt->execute([$userId]);
             $entries = $stmt->fetchAll();
 
-            // Decode JSON strings
             foreach ($entries as &$entry) {
                 $entry['appEarnings'] = json_decode($entry['app_earnings'], true);
                 $entry['expenses'] = json_decode($entry['expenses'], true);
@@ -108,7 +130,7 @@ switch ($action) {
         }
         break;
 
-    // 6. SAVE DAILY ENTRY
+    // 7. SALVAR JORNADA
     case 'save_entry':
         $userId = intval($inputData['userId'] ?? 0);
         $entryId = $inputData['id'] ?? ('entry_' . time());
