@@ -9,7 +9,8 @@ import AddAppModal from './components/AddAppModal';
 import BackupModal from './components/BackupModal';
 import Login from './components/Login';
 import AdminDashboard from './components/AdminDashboard';
-import { Sparkles, Smartphone, Heart } from 'lucide-react';
+import InstallPrompt from './components/InstallPrompt';
+import { Sparkles, Smartphone } from 'lucide-react';
 
 function MainContent() {
   const { currentUser, activeTab, dailyEntries, saveDailyEntry, viewMode, developerCredit } = useApp();
@@ -18,7 +19,12 @@ function MainContent() {
 
   // If not logged in, render Login Screen
   if (!currentUser) {
-    return <Login />;
+    return (
+      <>
+        <Login />
+        <InstallPrompt />
+      </>
+    );
   }
 
   // Sample data generator for quick testing if empty
@@ -179,6 +185,9 @@ function MainContent() {
         isOpen={isBackupModalOpen}
         onClose={() => setIsBackupModalOpen(false)}
       />
+
+      {/* PWA Installation Prompt Banner */}
+      <InstallPrompt />
     </div>
   );
 }
