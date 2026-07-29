@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 
 export default function DailyEntryForm({ onOpenAddApp }) {
-  const { apps, saveDailyEntry, editingEntry, setEditingEntry, developerCredit } = useApp();
+  const { apps, saveDailyEntry, editingEntry, setEditingEntry } = useApp();
 
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [appEarnings, setAppEarnings] = useState({});
@@ -90,25 +90,30 @@ export default function DailyEntryForm({ onOpenAddApp }) {
     return acc + (parseFloat(curr) || 0);
   }, 0);
 
-  // Total Expenses
+  // Car Average Consumption & Fuel Cost Calculation
+  const carAvgNum = parseFloat(carAvgKml) || 0;
+  const fuelPriceNum = parseFloat(fuelPrice) || 0;
+  const totalKmNum = parseFloat(totalKm) || 0;
+  
+  // Theoretical fuel consumed for the daily KM
+  const theoreticalLitersNeeded = (totalKmNum > 0 && carAvgNum > 0) ? (totalKmNum / carAvgNum) : 0;
+  const theoreticalFuelCost = theoreticalLitersNeeded * fuelPriceNum;
+
+  // Effective Fuel Spent: If user entered fuelTotal at gas station, use fuelTotal; otherwise use theoretical fuel cost calculated from Car Average (km/L)!
   const fuelSpentNum = parseFloat(fuelTotal) || 0;
-  const totalExpenses = fuelSpentNum + additionalExpensesSum;
+  const effectiveFuelCost = fuelSpentNum > 0 ? fuelSpentNum : theoreticalFuelCost;
+
+  // Total Expenses
+  const totalExpenses = effectiveFuelCost + additionalExpensesSum;
 
   // Net Profit
   const netProfit = grossRevenue - totalExpenses;
 
   // Key Performance Indicators (KPIs)
   const hourlyRate = netHours > 0 ? (netProfit / netHours) : 0;
-  const totalKmNum = parseFloat(totalKm) || 0;
   const costPerKm = totalKmNum > 0 ? (totalExpenses / totalKmNum) : 0;
   const netPerKm = totalKmNum > 0 ? (netProfit / totalKmNum) : 0;
   const profitMargin = grossRevenue > 0 ? ((netProfit / grossRevenue) * 100) : 0;
-
-  // Car Average Consumption (km/L) calculations
-  const carAvgNum = parseFloat(carAvgKml) || 0;
-  const fuelPriceNum = parseFloat(fuelPrice) || 1;
-  const theoreticalLitersNeeded = (totalKmNum > 0 && carAvgNum > 0) ? (totalKmNum / carAvgNum) : 0;
-  const theoreticalFuelCost = theoreticalLitersNeeded * fuelPriceNum;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -128,6 +133,7 @@ export default function DailyEntryForm({ onOpenAddApp }) {
       fuelTotal: fuelSpentNum,
       theoreticalLitersNeeded,
       theoreticalFuelCost,
+      effectiveFuelCost,
       expenses,
       totals: {
         grossRevenue,
@@ -311,7 +317,7 @@ export default function DailyEntryForm({ onOpenAddApp }) {
           </div>
         )}
 
-        {/* STEP 2: TURNO & CUSTOS + MÉDIA DO CARRO */}
+        {/* STEP 2: TURNO & CUSTOS */}
         {activeStep === 2 && (
           <div className="space-y-6 animate-fade-in">
             {/* Quilometragem Total */}
@@ -458,12 +464,12 @@ export default function DailyEntryForm({ onOpenAddApp }) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">Total Abastecido (R$)</label>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Total Abastecido no Posto (R$)</label>
                   <input
                     type="number"
                     inputMode="decimal"
                     step="0.01"
-                    placeholder="Ex: 100.00"
+                    placeholder="Opcional (ou deixa 0)"
                     value={fuelTotal}
                     onChange={(e) => setFuelTotal(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl glass-input text-sm font-bold text-purple-300"
@@ -471,11 +477,13 @@ export default function DailyEntryForm({ onOpenAddApp }) {
                 </div>
               </div>
 
-              {theoreticalLitersNeeded > 0 && (
+              {totalKmNum > 0 && (
                 <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/20 text-xs text-purple-300 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                  <span>Consumo Teórico pelo km rodado ({totalKmNum} km):</span>
+                  <span>
+                    Consumo Calculado ({totalKmNum} km @ {carAvgNum} km/L):
+                  </span>
                   <strong className="font-heading text-sm text-purple-300">
-                    {theoreticalLitersNeeded.toFixed(2)} Litros/m³ (Custo Est.: R$ {theoreticalFuelCost.toFixed(2)})
+                    Custo de Combustível: R$ {effectiveFuelCost.toFixed(2)} ({costPerKm > 0 ? `R$ ${costPerKm.toFixed(2)}/km` : 'Calculando...'})
                   </strong>
                 </div>
               )}
@@ -623,7 +631,7 @@ export default function DailyEntryForm({ onOpenAddApp }) {
                     - R$ {totalExpenses.toFixed(2)}
                   </span>
                   <span className="text-[10px] text-slate-400 block mt-1">
-                    Combustível R$ {fuelSpentNum.toFixed(2)} + Outros R$ {additionalExpensesSum.toFixed(2)}
+                    Combustível R$ {effectiveFuelCost.toFixed(2)} + Outros R$ {additionalExpensesSum.toFixed(2)}
                   </span>
                 </div>
 

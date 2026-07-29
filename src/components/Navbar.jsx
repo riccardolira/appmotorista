@@ -2,11 +2,12 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 import { 
   PlusCircle, LayoutDashboard, History, CarFront, Download, 
-  LogOut, ShieldCheck, User, ArrowLeftRight 
+  LogOut, ArrowLeftRight 
 } from 'lucide-react';
+import logoImg from '../assets/logo.png';
 
 export default function Navbar({ onOpenAddApp, onOpenBackup }) {
-  const { activeTab, setActiveTab, currentUser, logout, viewMode, setViewMode, developerCredit } = useApp();
+  const { activeTab, setActiveTab, currentUser, logout, viewMode, setViewMode } = useApp();
 
   const driverTabs = [
     { id: 'daily-entry', label: 'Lançar Dia', icon: PlusCircle },
@@ -21,9 +22,11 @@ export default function Navbar({ onOpenAddApp, onOpenBackup }) {
         <div className="flex items-center justify-between h-16">
           {/* Logo & App Title */}
           <div className="flex items-center space-x-3 cursor-pointer" onClick={() => setActiveTab('daily-entry')}>
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 ring-1 ring-white/20">
-              <CarFront className="w-6 h-6 text-slate-950 font-bold" />
-            </div>
+            <img 
+              src={logoImg} 
+              alt="ControlDriver Logo" 
+              className="w-10 h-10 rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 object-cover"
+            />
             <div>
               <h1 className="text-xl font-bold tracking-tight bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">
                 Control<span className="text-emerald-400">Driver</span>

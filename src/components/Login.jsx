@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { CarFront, User, KeyRound, Sparkles, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { User, KeyRound, Sparkles, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import logoImg from '../assets/logo.png';
 
 export default function Login() {
   const { login, developerCredit } = useApp();
@@ -39,9 +40,11 @@ export default function Login() {
 
           {/* Logo & App Header */}
           <div className="text-center space-y-2">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-xl shadow-emerald-500/20 ring-4 ring-white/10">
-              <CarFront className="w-9 h-9 text-slate-950 font-black" />
-            </div>
+            <img 
+              src={logoImg} 
+              alt="ControlDriver Logo" 
+              className="w-20 h-20 mx-auto rounded-2xl shadow-xl shadow-emerald-500/20 ring-4 ring-white/10 object-cover"
+            />
             <h1 className="text-2xl sm:text-3xl font-black text-white font-heading tracking-tight mt-3">
               Control<span className="text-emerald-400">Driver</span>
             </h1>
