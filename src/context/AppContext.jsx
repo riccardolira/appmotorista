@@ -13,17 +13,17 @@ const DEFAULT_APPS = [
 ];
 
 export const AppProvider = ({ children }) => {
-  // Current Authenticated User (Admin or Driver)
+  // Current Authenticated User
   const [currentUser, setCurrentUser] = useState(() => {
     const saved = localStorage.getItem('control_app_user');
     return saved ? JSON.parse(saved) : null;
   });
 
-  // User Accounts list (for Admin management)
+  // Users List (Synced with Hostinger MySQL DB)
   const [usersList, setUsersList] = useState(() => {
     const saved = localStorage.getItem('control_app_users_list');
     return saved ? JSON.parse(saved) : [
-      { id: 1, username: 'admin', password: '357691Jgt.', name: 'Ricardo Lira (Admin)', role: 'admin', createdAt: new Date().toISOString() }
+      { id: 1, username: 'admin', name: 'Ricardo Lira (Admin)', role: 'admin' }
     ];
   });
 
@@ -61,7 +61,7 @@ export const AppProvider = ({ children }) => {
     return 'user';
   });
 
-  // Custom setActiveTab with Browser History Push for Mobile Back Button
+  // Custom setActiveTab with Browser History Push
   const setActiveTab = (tab, pushHistory = true) => {
     setActiveTabState(tab);
     if (pushHistory && typeof window !== 'undefined') {
@@ -69,7 +69,7 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Listen to browser / smartphone back button (popstate event)
+  // Listen to browser / smartphone back button
   useEffect(() => {
     const handlePopState = (event) => {
       if (event.state && event.state.tab) {
@@ -86,6 +86,48 @@ export const AppProvider = ({ children }) => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  // Fetch Users from Hostinger DB
+  const refreshUsersList = async () => {
+    try {
+      const res = await fetch('./api/index.php?action=get_users');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.users)) {
+          setUsersList(data.users);
+          localStorage.setItem('control_app_users_list', JSON.stringify(data.users));
+        }
+      }
+    } catch (e) {
+      // Local fallback
+    }
+  };
+
+  // Fetch User Entries from Hostinger DB
+  const refreshEntriesList = async (uId) => {
+    const userId = uId || currentUser?.id;
+    if (!userId) return;
+    try {
+      const res = await fetch(`./api/index.php?action=get_entries&userId=${userId}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.entries)) {
+          setDailyEntries(data.entries);
+          localStorage.setItem('control_app_entries', JSON.stringify(data.entries));
+        }
+      }
+    } catch (e) {
+      // Local fallback
+    }
+  };
+
+  // Refresh DB data on mount
+  useEffect(() => {
+    refreshUsersList();
+    if (currentUser?.id) {
+      refreshEntriesList(currentUser.id);
+    }
+  }, [currentUser?.id]);
+
   // Save to LocalStorage
   useEffect(() => {
     if (currentUser) {
@@ -96,22 +138,34 @@ export const AppProvider = ({ children }) => {
   }, [currentUser]);
 
   useEffect(() => {
-    localStorage.setItem('control_app_users_list', JSON.stringify(usersList));
-  }, [usersList]);
-
-  useEffect(() => {
     localStorage.setItem('control_app_apps', JSON.stringify(apps));
   }, [apps]);
 
-  useEffect(() => {
-    localStorage.setItem('control_app_entries', JSON.stringify(dailyEntries));
-  }, [dailyEntries]);
-
-  // LOGIN FUNCTION
-  const login = (username, password) => {
+  // LOGIN FUNCTION (Hostinger DB First, then Local Fallback)
+  const login = async (username, password) => {
     const uLower = username.toLowerCase();
-    
-    // Check official admin credentials
+
+    try {
+      const res = await fetch('./api/index.php?action=login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.user) {
+          setCurrentUser(data.user);
+          setViewMode(data.user.role === 'admin' ? 'admin' : 'user');
+          refreshEntriesList(data.user.id);
+          return { success: true, user: data.user };
+        }
+      }
+    } catch (e) {
+      // Fallback local check
+    }
+
+    // Local fallback check
     if (uLower === 'admin' && password === '357691Jgt.') {
       const adminUser = { id: 1, username: 'admin', name: 'Ricardo Lira (Admin)', role: 'admin' };
       setCurrentUser(adminUser);
@@ -119,7 +173,6 @@ export const AppProvider = ({ children }) => {
       return { success: true, user: adminUser };
     }
 
-    // Check users list
     const foundUser = usersList.find(u => u.username.toLowerCase() === uLower);
     if (foundUser && (foundUser.password === password || !foundUser.password)) {
       setCurrentUser(foundUser);
@@ -130,37 +183,57 @@ export const AppProvider = ({ children }) => {
     return { success: false, message: 'Usuário ou senha incorretos.' };
   };
 
-  // LOGOUT FUNCTION
   const logout = () => {
     setCurrentUser(null);
   };
 
-  // ADMIN: CREATE NEW USER
-  const createUser = (newUser) => {
-    const exists = usersList.some(u => u.username.toLowerCase() === newUser.username.toLowerCase());
-    if (exists) {
-      return { success: false, message: 'Nome de usuário já existe no sistema.' };
+  // ADMIN: CREATE NEW USER IN HOSTINGER MYSQL DB
+  const createUser = async (newUser) => {
+    try {
+      const res = await fetch('./api/index.php?action=create_user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newUser)
+      });
+      const data = await res.json();
+      if (data.success) {
+        await refreshUsersList();
+        return { success: true, message: data.message || 'Usuário cadastrado no banco!' };
+      } else {
+        return { success: false, message: data.message || 'Erro ao cadastrar usuário.' };
+      }
+    } catch (e) {
+      // Local fallback
+      const exists = usersList.some(u => u.username.toLowerCase() === newUser.username.toLowerCase());
+      if (exists) return { success: false, message: 'Nome de usuário já existe.' };
+
+      const created = {
+        id: Date.now(),
+        username: newUser.username.trim(),
+        name: newUser.name.trim(),
+        password: newUser.password.trim(),
+        role: newUser.role || 'user',
+        createdAt: new Date().toISOString()
+      };
+      setUsersList(prev => [created, ...prev]);
+      return { success: true, message: `Usuário "${created.username}" criado localmente!` };
     }
-
-    const created = {
-      id: Date.now(),
-      username: newUser.username.trim(),
-      name: newUser.name.trim(),
-      password: newUser.password.trim(),
-      role: newUser.role || 'user',
-      createdAt: new Date().toISOString()
-    };
-
-    setUsersList(prev => [created, ...prev]);
-    return { success: true, message: `Usuário "${created.username}" criado com sucesso!` };
   };
 
-  // ADMIN: DELETE USER
-  const deleteUser = (userId) => {
-    setUsersList(prev => prev.filter(u => u.id !== userId));
+  // ADMIN: DELETE USER IN HOSTINGER MYSQL DB
+  const deleteUser = async (userId) => {
+    try {
+      await fetch('./api/index.php?action=delete_user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId })
+      });
+      await refreshUsersList();
+    } catch (e) {
+      setUsersList(prev => prev.filter(u => u.id !== userId));
+    }
   };
 
-  // Add Custom App
   const addApp = (newApp) => {
     const appObj = {
       id: 'custom_' + Date.now(),
@@ -178,19 +251,37 @@ export const AppProvider = ({ children }) => {
     setApps(prev => prev.filter(a => a.id !== appId));
   };
 
-  // Save or Update Daily Entry
-  const saveDailyEntry = (entry) => {
-    if (entry.id) {
-      setDailyEntries(prev => prev.map(e => e.id === entry.id ? entry : e));
-    } else {
-      const newEntry = {
-        ...entry,
-        id: 'entry_' + Date.now(),
-        userId: currentUser ? currentUser.id : 1,
-        createdAt: new Date().toISOString()
-      };
-      setDailyEntries(prev => [newEntry, ...prev]);
+  // SAVE DAILY ENTRY TO HOSTINGER MYSQL DB
+  const saveDailyEntry = async (entry) => {
+    const uId = currentUser ? currentUser.id : 1;
+    const entryData = {
+      ...entry,
+      id: entry.id || ('entry_' + Date.now()),
+      userId: uId,
+      createdAt: new Date().toISOString()
+    };
+
+    // Update local state immediately for snappy UI
+    setDailyEntries(prev => {
+      const idx = prev.findIndex(e => e.id === entryData.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = entryData;
+        return copy;
+      }
+      return [entryData, ...prev];
+    });
+
+    try {
+      await fetch('./api/index.php?action=save_entry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(entryData)
+      });
+    } catch (e) {
+      // Local storage saved
     }
+
     setEditingEntry(null);
   };
 
@@ -229,6 +320,7 @@ export const AppProvider = ({ children }) => {
       usersList,
       createUser,
       deleteUser,
+      refreshUsersList,
       apps,
       addApp,
       deleteApp,

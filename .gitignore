@@ -10,6 +10,11 @@ node_modules
 dist-ssr
 *.local
 
+# Database files
+*.db
+*.sqlite
+api/*.db
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

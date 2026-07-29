@@ -96,17 +96,12 @@ try {
         ");
     }
 
-    // Criar ou atualizar conta do Admin Ricardo Lira com a nova senha
+    // Apenas insere a conta inicial do Admin SE o banco estiver totalmente zerado
     $stmt = $pdo->query("SELECT COUNT(*) FROM users WHERE username = 'admin'");
-    $adminPassHash = password_hash('357691Jgt.', PASSWORD_DEFAULT);
-
     if ($stmt->fetchColumn() == 0) {
+        $adminPassHash = password_hash('357691Jgt.', PASSWORD_DEFAULT);
         $stmtInsert = $pdo->prepare("INSERT INTO users (username, password, name, role) VALUES ('admin', ?, 'Ricardo Lira (Admin)', 'admin')");
         $stmtInsert->execute([$adminPassHash]);
-    } else {
-        // Atualiza a senha do admin no banco
-        $stmtUpdate = $pdo->prepare("UPDATE users SET password = ? WHERE username = 'admin'");
-        $stmtUpdate->execute([$adminPassHash]);
     }
 
 } catch (PDOException $e) {
