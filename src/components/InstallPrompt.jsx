@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Download, Share, PlusSquare, X, Smartphone, CheckCircle } from 'lucide-react';
+import { Download, Share, X } from 'lucide-react';
+import logoImg from '../assets/logo.png';
 
 export default function InstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -62,9 +63,11 @@ export default function InstallPrompt() {
         </button>
 
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-slate-950 shadow-lg shadow-emerald-500/20 shrink-0">
-            <Smartphone className="w-6 h-6 font-bold" />
-          </div>
+          <img 
+            src={logoImg} 
+            alt="Logo" 
+            className="w-12 h-12 rounded-xl shadow-lg shadow-emerald-500/20 object-contain shrink-0" 
+          />
 
           <div className="flex-1 pr-6">
             <h4 className="text-sm font-bold text-white font-heading flex items-center gap-1.5">

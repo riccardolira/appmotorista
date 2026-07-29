@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
-import { CarFront, Plus, Trash2, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { Plus, Trash2, ShieldCheck } from 'lucide-react';
+import logoImg from '../assets/logo.png';
 
 export default function ManageAppsModal({ onOpenAddApp }) {
   const { apps, deleteApp } = useApp();
@@ -10,7 +11,7 @@ export default function ManageAppsModal({ onOpenAddApp }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 glass-card p-6 rounded-2xl border border-slate-800">
         <div>
           <h2 className="text-xl sm:text-2xl font-extrabold text-white font-heading flex items-center gap-2">
-            <CarFront className="w-6 h-6 text-emerald-400" />
+            <img src={logoImg} alt="Logo" className="w-7 h-7 rounded-lg object-contain" />
             Meus Aplicativos Cadastrados
           </h2>
           <p className="text-xs text-slate-400 mt-1">
