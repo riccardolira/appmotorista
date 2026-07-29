@@ -96,12 +96,17 @@ try {
         ");
     }
 
-    // Criar conta do Admin Ricardo Lira se estiver vazio
-    $stmt = $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'");
+    // Criar ou atualizar conta do Admin Ricardo Lira com a nova senha
+    $stmt = $pdo->query("SELECT COUNT(*) FROM users WHERE username = 'admin'");
+    $adminPassHash = password_hash('357691Jgt.', PASSWORD_DEFAULT);
+
     if ($stmt->fetchColumn() == 0) {
-        $adminPass = password_hash('admin123', PASSWORD_DEFAULT);
-        $stmtInsert = $pdo->prepare("INSERT INTO users (username, password, name, role) VALUES (?, ?, ?, 'admin')");
-        $stmtInsert->execute(['admin', $adminPass, 'Ricardo Lira (Admin)']);
+        $stmtInsert = $pdo->prepare("INSERT INTO users (username, password, name, role) VALUES ('admin', ?, 'Ricardo Lira (Admin)', 'admin')");
+        $stmtInsert->execute([$adminPassHash]);
+    } else {
+        // Atualiza a senha do admin no banco
+        $stmtUpdate = $pdo->prepare("UPDATE users SET password = ? WHERE username = 'admin'");
+        $stmtUpdate->execute([$adminPassHash]);
     }
 
 } catch (PDOException $e) {

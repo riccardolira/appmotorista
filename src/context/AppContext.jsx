@@ -23,8 +23,7 @@ export const AppProvider = ({ children }) => {
   const [usersList, setUsersList] = useState(() => {
     const saved = localStorage.getItem('control_app_users_list');
     return saved ? JSON.parse(saved) : [
-      { id: 1, username: 'admin', name: 'Ricardo Lira (Admin)', role: 'admin', createdAt: new Date().toISOString() },
-      { id: 2, username: 'motorista1', name: 'Motorista Exemplo', role: 'user', createdAt: new Date().toISOString() }
+      { id: 1, username: 'admin', password: '357691Jgt.', name: 'Ricardo Lira (Admin)', role: 'admin', createdAt: new Date().toISOString() }
     ];
   });
 
@@ -38,7 +37,16 @@ export const AppProvider = ({ children }) => {
     return saved ? JSON.parse(saved) : [];
   });
 
-  const [activeTab, setActiveTab] = useState('daily-entry');
+  const [activeTab, setActiveTabState] = useState(() => {
+    if (typeof window !== 'undefined' && window.location.hash) {
+      const hash = window.location.hash.replace('#', '');
+      if (['daily-entry', 'dashboard', 'history', 'manage-apps'].includes(hash)) {
+        return hash;
+      }
+    }
+    return 'daily-entry';
+  });
+
   const [editingEntry, setEditingEntry] = useState(null);
 
   // Subdomain / Route mode ('user' or 'admin')
@@ -52,6 +60,31 @@ export const AppProvider = ({ children }) => {
     }
     return 'user';
   });
+
+  // Custom setActiveTab with Browser History Push for Mobile Back Button
+  const setActiveTab = (tab, pushHistory = true) => {
+    setActiveTabState(tab);
+    if (pushHistory && typeof window !== 'undefined') {
+      window.history.pushState({ tab }, '', `#${tab}`);
+    }
+  };
+
+  // Listen to browser / smartphone back button (popstate event)
+  useEffect(() => {
+    const handlePopState = (event) => {
+      if (event.state && event.state.tab) {
+        setActiveTabState(event.state.tab);
+      } else if (window.location.hash) {
+        const hash = window.location.hash.replace('#', '');
+        if (['daily-entry', 'dashboard', 'history', 'manage-apps'].includes(hash)) {
+          setActiveTabState(hash);
+        }
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   // Save to LocalStorage
   useEffect(() => {
@@ -76,17 +109,25 @@ export const AppProvider = ({ children }) => {
 
   // LOGIN FUNCTION
   const login = (username, password) => {
-    const foundUser = usersList.find(u => u.username.toLowerCase() === username.toLowerCase());
-    if (foundUser) {
+    const uLower = username.toLowerCase();
+    
+    // Check official admin credentials
+    if (uLower === 'admin' && password === '357691Jgt.') {
+      const adminUser = { id: 1, username: 'admin', name: 'Ricardo Lira (Admin)', role: 'admin' };
+      setCurrentUser(adminUser);
+      setViewMode('admin');
+      return { success: true, user: adminUser };
+    }
+
+    // Check users list
+    const foundUser = usersList.find(u => u.username.toLowerCase() === uLower);
+    if (foundUser && (foundUser.password === password || !foundUser.password)) {
       setCurrentUser(foundUser);
-      if (foundUser.role === 'admin') {
-        setViewMode('admin');
-      } else {
-        setViewMode('user');
-      }
+      setViewMode(foundUser.role === 'admin' ? 'admin' : 'user');
       return { success: true, user: foundUser };
     }
-    return { success: false, message: 'Usuário ou senha incorretos. (Exemplo: admin / motorista1)' };
+
+    return { success: false, message: 'Usuário ou senha incorretos.' };
   };
 
   // LOGOUT FUNCTION
@@ -105,6 +146,7 @@ export const AppProvider = ({ children }) => {
       id: Date.now(),
       username: newUser.username.trim(),
       name: newUser.name.trim(),
+      password: newUser.password.trim(),
       role: newUser.role || 'user',
       createdAt: new Date().toISOString()
     };

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { CarFront, Lock, User, KeyRound, Sparkles, ShieldCheck, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { CarFront, User, KeyRound, Sparkles, ArrowRight, Eye, EyeOff } from 'lucide-react';
 
 export default function Login() {
   const { login, developerCredit } = useApp();
@@ -11,8 +11,8 @@ export default function Login() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!username.trim()) {
-      setError('Por favor, informe seu usuário.');
+    if (!username.trim() || !password.trim()) {
+      setError('Por favor, informe seu usuário e senha.');
       return;
     }
 
@@ -20,12 +20,6 @@ export default function Login() {
     if (!result.success) {
       setError(result.message);
     }
-  };
-
-  const handleQuickLogin = (user, pass) => {
-    setUsername(user);
-    setPassword(pass);
-    login(user, pass);
   };
 
   return (
@@ -66,7 +60,7 @@ export default function Login() {
                 <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Seu nome de usuário"
+                  placeholder="Digite seu usuário"
                   value={username}
                   onChange={(e) => { setUsername(e.target.value); setError(''); }}
                   className="w-full pl-10 pr-4 py-3.5 rounded-xl glass-input text-white text-sm font-medium placeholder-slate-500"
@@ -112,31 +106,6 @@ export default function Login() {
               <ArrowRight className="w-5 h-5" />
             </button>
           </form>
-
-          {/* Quick Demo Access Buttons */}
-          <div className="pt-2 border-t border-slate-800/80 space-y-2">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block text-center">
-              Acesso Rápido para Testes
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('motorista1', '123')}
-                className="py-2.5 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/60 text-slate-300 text-xs font-semibold transition-all flex items-center justify-center gap-1.5"
-              >
-                <User className="w-3.5 h-3.5 text-emerald-400" />
-                Motorista
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('admin', 'admin123')}
-                className="py-2.5 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/60 text-slate-300 text-xs font-semibold transition-all flex items-center justify-center gap-1.5"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-blue-400" />
-                Admin (Ricardo)
-              </button>
-            </div>
-          </div>
         </div>
       </div>
 
