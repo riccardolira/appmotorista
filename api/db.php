@@ -1,11 +1,10 @@
 <?php
 // Configurações do Banco de Dados MySQL na Hostinger
-// Se preenchidos, o sistema conecta no MySQL da Hostinger. Se deixado vazio, usa SQLite automático.
 
 define('DB_HOST', 'localhost');
-define('DB_NAME', ''); // Digite o Nome do Banco MySQL criado na Hostinger (ex: u123456789_controldriver)
-define('DB_USER', ''); // Digite o Usuário do Banco MySQL (ex: u123456789_user)
-define('DB_PASS', ''); // Digite a Senha do Banco MySQL da Hostinger
+define('DB_NAME', 'u116771474_appmotorista');
+define('DB_USER', 'u116771474_app');
+define('DB_PASS', '357691Jgt.');
 
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
