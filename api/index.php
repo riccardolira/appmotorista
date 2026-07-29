@@ -166,6 +166,21 @@ switch ($action) {
         echo json_encode(["success" => true, "message" => "Jornada salva com sucesso!"]);
         break;
 
+    // 8. DELETAR JORNADA
+    case 'delete_entry':
+        $entryId = $inputData['id'] ?? '';
+        $userId = intval($inputData['userId'] ?? 0);
+
+        if (!empty($entryId) && $userId > 0) {
+            $stmt = $pdo->prepare("DELETE FROM daily_entries WHERE id = ? AND user_id = ?");
+            $stmt->execute([$entryId, $userId]);
+            echo json_encode(["success" => true, "message" => "Jornada removida do banco."]);
+        } else {
+            http_response_code(400);
+            echo json_encode(["success" => false, "message" => "ID ou usuário inválido."]);
+        }
+        break;
+
     default:
         echo json_encode(["status" => "API ControlDriver Ativa", "autor" => "Ricardo Lira"]);
         break;

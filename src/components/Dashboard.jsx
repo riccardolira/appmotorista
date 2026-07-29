@@ -1,31 +1,42 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
-  TrendingUp, DollarSign, Fuel, Gauge, Clock, Calendar, 
-  Award, PieChart as PieChartIcon, BarChart3, AlertCircle, PlusCircle 
+  TrendingUp, DollarSign, Clock, Gauge, Award, Fuel, 
+  Calendar, Layers, Filter, Sparkles, PieChartIcon, BarChart2
 } from 'lucide-react';
-import { Chart as ChartJS, ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement, Title, PointElement, LineElement } from 'chart.js';
-import { Doughnut, Bar } from 'react-chartjs-2';
+import {
+  Chart as ChartJS,
+  ArcElement,
+  Tooltip,
+  Legend,
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  Title
+} from 'chart.js';
+import { Pie, Bar } from 'react-chartjs-2';
 
 ChartJS.register(
-  ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement, Title, PointElement, LineElement
+  ArcElement,
+  Tooltip,
+  Legend,
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  Title
 );
 
 export default function Dashboard() {
-  const { dailyEntries, apps, setActiveTab } = useApp();
-  const [periodFilter, setPeriodFilter] = useState('all'); // 'all', 'month', 'week', 'today'
+  const { dailyEntries, apps } = useApp();
+  const [periodFilter, setPeriodFilter] = useState('all'); // 'all', '7days', 'month'
 
-  // Filter entries based on selected period
+  // Filter entries based on selected timeframe
   const filterEntries = () => {
-    if (!dailyEntries || dailyEntries.length === 0) return [];
-    
+    if (periodFilter === 'all') return dailyEntries;
     const now = new Date();
-    return dailyEntries.filter(entry => {
-      const entryDate = new Date(entry.date + 'T00:00:00');
-      if (periodFilter === 'today') {
-        return entryDate.toDateString() === now.toDateString();
-      }
-      if (periodFilter === 'week') {
+    return dailyEntries.filter(e => {
+      const entryDate = new Date(e.date);
+      if (periodFilter === '7days') {
         const oneWeekAgo = new Date();
         oneWeekAgo.setDate(now.getDate() - 7);
         return entryDate >= oneWeekAgo;
@@ -39,9 +50,27 @@ export default function Dashboard() {
 
   const filteredEntries = filterEntries();
 
+  // Helper to compute effective fuel cost for any entry (including legacy entries)
+  const getEntryEffectiveFuel = (e) => {
+    if (e.effectiveFuelCost && e.effectiveFuelCost > 0) return e.effectiveFuelCost;
+    const fuelTotal = parseFloat(e.fuelTotal) || 0;
+    if (fuelTotal > 0) return fuelTotal;
+    
+    // Fallback: calculate theoretical fuel cost from km & car avg
+    const km = parseFloat(e.totalKm) || 0;
+    const avg = parseFloat(e.carAvgKml) || 11.5;
+    const price = parseFloat(e.fuelPrice) || 5.89;
+    return (km > 0 && avg > 0) ? ((km / avg) * price) : 0;
+  };
+
+  const getEntryExpenses = (e) => {
+    const addExpenses = Object.values(e.expenses || {}).reduce((acc, curr) => acc + (parseFloat(curr) || 0), 0);
+    return getEntryEffectiveFuel(e) + addExpenses;
+  };
+
   // Aggregate totals
   const totalGross = filteredEntries.reduce((acc, e) => acc + (e.totals?.grossRevenue || 0), 0);
-  const totalExpenses = filteredEntries.reduce((acc, e) => acc + (e.totals?.totalExpenses || 0), 0);
+  const totalExpenses = filteredEntries.reduce((acc, e) => acc + getEntryExpenses(e), 0);
   const totalNet = totalGross - totalExpenses;
   const totalKm = filteredEntries.reduce((acc, e) => acc + (e.totalKm || 0), 0);
   const totalHours = filteredEntries.reduce((acc, e) => acc + (e.netHours || 0), 0);
@@ -58,264 +87,173 @@ export default function Dashboard() {
 
   filteredEntries.forEach(entry => {
     if (entry.appEarnings) {
-      Object.entries(entry.appEarnings).forEach(([appId, amount]) => {
-        const val = parseFloat(amount) || 0;
+      Object.entries(entry.appEarnings).forEach(([appId, val]) => {
+        const num = parseFloat(val) || 0;
         if (!appRevenueMap[appId]) appRevenueMap[appId] = 0;
-        appRevenueMap[appId] += val;
+        appRevenueMap[appId] += num;
       });
     }
   });
 
-  // Most profitable app
-  let topAppId = null;
-  let topAppRevenue = 0;
-  Object.entries(appRevenueMap).forEach(([id, rev]) => {
-    if (rev > topAppRevenue) {
-      topAppRevenue = rev;
-      topAppId = id;
-    }
-  });
-  const topAppObj = apps.find(a => a.id === topAppId);
-
-  // Doughnut Chart Data (Revenue by App)
-  const doughnutData = {
-    labels: apps.map(a => a.name),
+  // Pie Chart Data (Apps Distribution)
+  const pieData = {
+    labels: Object.keys(appRevenueMap).map(id => {
+      const found = apps.find(a => a.id === id);
+      return found ? found.name : id;
+    }),
     datasets: [
       {
-        data: apps.map(a => appRevenueMap[a.id] || 0),
-        backgroundColor: apps.map(a => a.color || '#3b82f6'),
-        borderColor: '#0f172a',
+        data: Object.values(appRevenueMap),
+        backgroundColor: Object.keys(appRevenueMap).map(id => {
+          const found = apps.find(a => a.id === id);
+          return found ? found.color : '#10b981';
+        }),
         borderWidth: 2,
-      },
-    ],
-  };
-
-  const doughnutOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        position: 'bottom',
-        labels: {
-          color: '#94a3b8',
-          font: { family: 'Inter', size: 11 },
-          padding: 15
-        }
-      },
-      tooltip: {
-        callbacks: {
-          label: (context) => ` R$ ${context.parsed.toFixed(2)}`
-        }
-      }
-    }
-  };
-
-  // Bar Chart Data (Daily Evolution)
-  const sortedEntries = [...filteredEntries].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-10);
-  const barData = {
-    labels: sortedEntries.map(e => e.date.split('-').slice(1).reverse().join('/')),
-    datasets: [
-      {
-        label: 'Faturamento Bruto',
-        data: sortedEntries.map(e => e.totals?.grossRevenue || 0),
-        backgroundColor: 'rgba(59, 130, 246, 0.7)',
-        borderRadius: 6,
-      },
-      {
-        label: 'Lucro Líquido',
-        data: sortedEntries.map(e => e.totals?.netProfit || 0),
-        backgroundColor: 'rgba(34, 197, 94, 0.85)',
-        borderRadius: 6,
+        borderColor: '#0f172a'
       }
     ]
   };
 
-  const barOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        position: 'top',
-        labels: { color: '#94a3b8', font: { family: 'Inter', size: 11 } }
+  // Bar Chart Data (Last Days Trend)
+  const sortedEntries = [...filteredEntries].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-7);
+  const barData = {
+    labels: sortedEntries.map(e => e.date.split('-').slice(1).join('/')),
+    datasets: [
+      {
+        label: 'Faturamento Bruto',
+        data: sortedEntries.map(e => e.totals?.grossRevenue || 0),
+        backgroundColor: '#10b981',
+        borderRadius: 6
+      },
+      {
+        label: 'Lucro Líquido',
+        data: sortedEntries.map(e => (e.totals?.grossRevenue || 0) - getEntryExpenses(e)),
+        backgroundColor: '#3b82f6',
+        borderRadius: 6
       }
-    },
-    scales: {
-      x: { ticks: { color: '#64748b' }, grid: { display: false } },
-      y: { ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.05)' } }
-    }
+    ]
   };
 
   if (dailyEntries.length === 0) {
     return (
-      <div className="max-w-4xl mx-auto py-12 text-center animate-fade-in space-y-6">
-        <div className="w-20 h-20 mx-auto rounded-3xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-          <BarChart3 className="w-10 h-10" />
+      <div className="glass-card p-12 rounded-3xl border border-slate-800 text-center max-w-xl mx-auto space-y-4 my-8">
+        <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto">
+          <TrendingUp className="w-8 h-8" />
         </div>
-        <div className="space-y-2">
-          <h2 className="text-2xl font-extrabold text-white font-heading">Nenhum registro encontrado</h2>
-          <p className="text-slate-400 text-sm max-w-md mx-auto">
-            Faça seu primeiro lançamento diário para visualizar gráficos de rentabilidade, médias de ganho por hora e custos por km.
-          </p>
-        </div>
-        <button
-          onClick={() => setActiveTab('daily-entry')}
-          className="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 transition-all inline-flex items-center gap-2"
-        >
-          <PlusCircle className="w-4 h-4" />
-          Fazer Lançamento Agora
-        </button>
+        <h3 className="text-xl font-bold text-white font-heading">Nenhum dado para o Dashboard</h3>
+        <p className="text-xs text-slate-400 max-w-sm mx-auto">
+          Lance seu primeiro dia de trabalho para liberar gráficos e estatísticas completas de lucros e custos por km.
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-12 animate-fade-in">
-      {/* Header & Filter Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 glass-card p-5 rounded-2xl border border-slate-800">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-white font-heading flex items-center gap-2">
-            <TrendingUp className="w-6 h-6 text-emerald-400" />
-            Dashboard & Inteligência Financeira
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Análise consolidada do seu desempenho nas ruas ({totalDays} {totalDays === 1 ? 'dia registrado' : 'dias registrados'})
-          </p>
+    <div className="space-y-6 max-w-5xl mx-auto pb-16 animate-fade-in">
+      {/* Filter Bar */}
+      <div className="glass-card p-4 rounded-2xl border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Filter className="w-4 h-4 text-emerald-400" />
+          <span className="text-xs font-bold text-white uppercase tracking-wider">Período de Análise:</span>
         </div>
 
-        {/* Period Selector */}
-        <div className="flex items-center bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
-          {[
-            { id: 'all', label: 'Tudo' },
-            { id: 'month', label: 'Este Mês' },
-            { id: 'week', label: '7 Dias' },
-            { id: 'today', label: 'Hoje' },
-          ].map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setPeriodFilter(item.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                periodFilter === item.id
-                  ? 'bg-emerald-500 text-slate-950 shadow-md font-bold'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div className="flex items-center gap-2 bg-slate-900/80 p-1 rounded-xl border border-slate-800">
+          <button
+            onClick={() => setPeriodFilter('7days')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${periodFilter === '7days' ? 'bg-emerald-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'}`}
+          >
+            Últimos 7 dias
+          </button>
+
+          <button
+            onClick={() => setPeriodFilter('month')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${periodFilter === 'month' ? 'bg-emerald-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'}`}
+          >
+            Este Mês
+          </button>
+
+          <button
+            onClick={() => setPeriodFilter('all')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${periodFilter === 'all' ? 'bg-emerald-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'}`}
+          >
+            Todo o Histórico
+          </button>
         </div>
       </div>
 
-      {/* Main KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* Gross Revenue Card */}
-        <div className="glass-card p-5 rounded-2xl border border-slate-800 relative overflow-hidden">
-          <div className="flex justify-between items-start">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Faturamento Bruto</span>
-            <div className="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center">
-              <DollarSign className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-3xl font-extrabold text-white mt-3 font-heading">
-            R$ {totalGross.toFixed(2)}
-          </p>
-          <span className="text-[11px] text-slate-400 mt-1 block">Total arrecadado nos apps</span>
-        </div>
-
-        {/* Total Expenses Card */}
-        <div className="glass-card p-5 rounded-2xl border border-slate-800 relative overflow-hidden">
-          <div className="flex justify-between items-start">
-            <span className="text-xs font-bold text-red-400 uppercase tracking-wider">Despesas & Combustível</span>
-            <div className="w-8 h-8 rounded-lg bg-red-500/20 text-red-400 flex items-center justify-center">
-              <Fuel className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-3xl font-extrabold text-red-400 mt-3 font-heading">
-            R$ {totalExpenses.toFixed(2)}
-          </p>
-          <span className="text-[11px] text-slate-400 mt-1 block">Combustível + custos diários</span>
-        </div>
-
-        {/* Net Profit Card */}
-        <div className="glass-card p-5 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 glow-emerald relative overflow-hidden">
-          <div className="flex justify-between items-start">
-            <span className="text-xs font-bold text-emerald-300 uppercase tracking-wider">Lucro Líquido Real</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/30 text-emerald-300 flex items-center justify-center">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-3xl font-black text-emerald-400 mt-3 font-heading">
-            R$ {totalNet.toFixed(2)}
-          </p>
-          <span className="text-[11px] text-emerald-300/80 mt-1 block">Margem média: {avgMargin.toFixed(1)}%</span>
-        </div>
-      </div>
-
-      {/* Secondary Indicators */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="glass-card p-4 rounded-xl border border-slate-800">
-          <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold">
-            <Clock className="w-4 h-4" /> Média R$/Hora
-          </div>
-          <p className="text-xl font-bold text-white mt-2 font-heading">R$ {avgHourlyRate.toFixed(2)}/h</p>
-          <span className="text-[10px] text-slate-400">{totalHours.toFixed(1)}h totais</span>
-        </div>
-
-        <div className="glass-card p-4 rounded-xl border border-slate-800">
-          <div className="flex items-center gap-2 text-blue-400 text-xs font-semibold">
-            <Gauge className="w-4 h-4" /> Média R$/Km Rodado
-          </div>
-          <p className="text-xl font-bold text-white mt-2 font-heading">R$ {avgNetPerKm.toFixed(2)}/km</p>
-          <span className="text-[10px] text-slate-400">{totalKm} km rodados</span>
-        </div>
-
-        <div className="glass-card p-4 rounded-xl border border-slate-800">
-          <div className="flex items-center gap-2 text-red-400 text-xs font-semibold">
-            <Fuel className="w-4 h-4" /> Custo Médio / Km
-          </div>
-          <p className="text-xl font-bold text-white mt-2 font-heading">R$ {avgCostPerKm.toFixed(2)}/km</p>
-          <span className="text-[10px] text-slate-400">Gasto de rodagem</span>
-        </div>
-
-        <div className="glass-card p-4 rounded-xl border border-slate-800">
-          <div className="flex items-center gap-2 text-purple-400 text-xs font-semibold">
-            <Award className="w-4 h-4" /> Top Aplicativo
-          </div>
-          <p className="text-lg font-bold text-white mt-2 font-heading truncate">
-            {topAppObj ? topAppObj.name : 'N/A'}
-          </p>
-          <span className="text-[10px] text-slate-400">
-            {topAppRevenue > 0 ? `R$ ${topAppRevenue.toFixed(2)}` : 'Sem dados'}
+      {/* Main KPI Cards Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="glass-card p-5 rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-slate-900 to-emerald-950/30 relative overflow-hidden glow-emerald">
+          <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest block mb-1">
+            Lucro Líquido Real
           </span>
+          <span className="text-3xl font-black text-white font-heading">
+            R$ {totalNet.toFixed(2)}
+          </span>
+          <div className="mt-2 pt-2 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+            <span>Bruto: R$ {totalGross.toFixed(2)}</span>
+            <span className="text-emerald-400 font-bold">{avgMargin.toFixed(1)}% margem</span>
+          </div>
+        </div>
+
+        <div className="glass-card p-5 rounded-2xl border border-amber-500/30 bg-slate-900/80">
+          <span className="text-[10px] font-bold text-amber-400 uppercase tracking-widest block mb-1">
+            Média de Ganhos / Hora
+          </span>
+          <span className="text-2xl font-black text-amber-400 font-heading">
+            R$ {avgHourlyRate.toFixed(2)}/h
+          </span>
+          <div className="mt-2 pt-2 border-t border-slate-800 text-[11px] text-slate-400">
+            Total {totalHours.toFixed(1)}h em {totalDays} dias trabalhados
+          </div>
+        </div>
+
+        <div className="glass-card p-5 rounded-2xl border border-red-500/30 bg-slate-900/80">
+          <span className="text-[10px] font-bold text-red-400 uppercase tracking-widest block mb-1">
+            Custo Médio por KM
+          </span>
+          <span className="text-2xl font-black text-red-400 font-heading">
+            R$ {avgCostPerKm.toFixed(2)}/km
+          </span>
+          <div className="mt-2 pt-2 border-t border-slate-800 text-[11px] text-slate-400">
+            Despesas Totais: R$ {totalExpenses.toFixed(2)}
+          </div>
+        </div>
+
+        <div className="glass-card p-5 rounded-2xl border border-blue-500/30 bg-slate-900/80">
+          <span className="text-[10px] font-bold text-blue-400 uppercase tracking-widest block mb-1">
+            Lucro por KM Rodado
+          </span>
+          <span className="text-2xl font-black text-blue-400 font-heading">
+            R$ {avgNetPerKm.toFixed(2)}/km
+          </span>
+          <div className="mt-2 pt-2 border-t border-slate-800 text-[11px] text-slate-400">
+            Total {totalKm} km rodados
+          </div>
         </div>
       </div>
 
-      {/* Charts Row */}
+      {/* Charts Section */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Doughnut Chart: App Share */}
-        <div className="glass-card p-5 rounded-2xl border border-slate-800 flex flex-col justify-between">
-          <div className="mb-4">
-            <h3 className="text-base font-bold text-white font-heading flex items-center gap-2">
-              <PieChartIcon className="w-4 h-4 text-emerald-400" />
-              Distribuição por Aplicativo
-            </h3>
-            <p className="text-xs text-slate-400">Qual aplicativo rende mais para você</p>
+        {/* Pie Chart: Revenue by App */}
+        <div className="glass-card p-5 rounded-2xl border border-slate-800 space-y-4">
+          <div className="flex items-center gap-2">
+            <PieChartIcon className="w-5 h-5 text-emerald-400" />
+            <h3 className="text-base font-bold text-white font-heading">Divisão do Faturamento por App</h3>
           </div>
-          <div className="h-64 relative">
-            <Doughnut data={doughnutData} options={doughnutOptions} />
+          <div className="h-64 flex items-center justify-center">
+            <Pie data={pieData} options={{ maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: '#94a3b8', font: { size: 11 } } } } }} />
           </div>
         </div>
 
-        {/* Bar Chart: Daily Profit Trend */}
-        <div className="glass-card p-5 rounded-2xl border border-slate-800 flex flex-col justify-between">
-          <div className="mb-4">
-            <h3 className="text-base font-bold text-white font-heading flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-blue-400" />
-              Evolução dos Últimos Dias
-            </h3>
-            <p className="text-xs text-slate-400">Faturamento Bruto vs Lucro Líquido</p>
+        {/* Bar Chart: Daily Trend */}
+        <div className="glass-card p-5 rounded-2xl border border-slate-800 space-y-4">
+          <div className="flex items-center gap-2">
+            <BarChart2 className="w-5 h-5 text-blue-400" />
+            <h3 className="text-base font-bold text-white font-heading">Evolução dos Últimos Dias (R$)</h3>
           </div>
-          <div className="h-64 relative">
-            <Bar data={barData} options={barOptions} />
+          <div className="h-64 flex items-center justify-center">
+            <Bar data={barData} options={{ maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: '#94a3b8', font: { size: 11 } } } }, scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' } } } }} />
           </div>
         </div>
       </div>
