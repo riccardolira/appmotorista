@@ -2,7 +2,8 @@
   "name": "ControlDriver — Gestão para Motoristas",
   "short_name": "ControlDriver",
   "description": "Gestão financeira inteligente para motoristas de aplicativo. Produzido por Ricardo Lira.",
-  "start_url": "./",
+  "start_url": "https://clickandoffers.com/",
+  "scope": "https://clickandoffers.com/",
   "display": "standalone",
   "background_color": "#0b0f19",
   "theme_color": "#0b0f19",
@@ -21,9 +22,9 @@
       "purpose": "any maskable"
     },
     {
-      "src": "./icons/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "./logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
     }
   ]
