@@ -148,52 +148,6 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem('control_app_apps', JSON.stringify(apps));
   }, [apps]);
 
-  // LOGIN FUNCTION (Hostinger DB First)
-  const login = async (username, password) => {
-    const uLower = username.trim().toLowerCase();
-
-    try {
-      const res = await fetch('./api/index.php?action=login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
-      });
-
-      const data = await res.json();
-
-      if (res.ok && data.success && data.user) {
-        setCurrentUser(data.user);
-        setViewMode(data.user.role === 'admin' ? 'admin' : 'user');
-        await refreshEntriesList(data.user.id);
-        return { success: true, user: data.user };
-      } else {
-        // Explicit API auth failure (e.g. wrong password) -> DO NOT fallback to stale local cache!
-        return { success: false, message: data.message || 'Usuário ou senha incorretos.' };
-      }
-    } catch (e) {
-      // Offline fallback only when server network connection is down
-      if (uLower === 'admin' && password === '357691Jgt.') {
-        const adminUser = { id: 1, username: 'admin', name: 'Ricardo Lira (Admin)', role: 'admin' };
-        setCurrentUser(adminUser);
-        setViewMode('admin');
-        return { success: true, user: adminUser };
-      }
-
-      const foundUser = usersList.find(u => u.username.toLowerCase() === uLower);
-      if (foundUser && (foundUser.password === password || !foundUser.password)) {
-        setCurrentUser(foundUser);
-        setViewMode(foundUser.role === 'admin' ? 'admin' : 'user');
-        return { success: true, user: foundUser };
-      }
-
-      return { success: false, message: 'Sem conexão com o servidor e credenciais locais inválidas.' };
-    }
-  };
-
-  const logout = () => {
-    setCurrentUser(null);
-  };
-
   // ADMIN: CREATE NEW USER IN HOSTINGER MYSQL DB
   const createUser = async (newUser) => {
     try {
@@ -224,6 +178,75 @@ export const AppProvider = ({ children }) => {
       setUsersList(prev => [created, ...prev]);
       return { success: true, message: `Usuário "${created.username}" criado localmente!` };
     }
+  };
+
+  // LOGIN FUNCTION (Hostinger DB First with Auto-Migration for Legacy Local Users)
+  const login = async (username, password) => {
+    const uLower = username.trim().toLowerCase();
+
+    try {
+      const res = await fetch('./api/index.php?action=login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: uLower, password: password.trim() })
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.success && data.user) {
+        setCurrentUser(data.user);
+        setViewMode(data.user.role === 'admin' ? 'admin' : 'user');
+        await refreshEntriesList(data.user.id);
+        return { success: true, user: data.user };
+      } else {
+        // If user was created locally before DB sync (e.g. ricardobass), auto-migrate to Hostinger DB!
+        const localFound = usersList.find(u => u.username.toLowerCase() === uLower);
+        if (localFound && (localFound.password === password.trim() || !localFound.password)) {
+          const regRes = await createUser({
+            username: uLower,
+            name: localFound.name || uLower,
+            password: password.trim(),
+            role: localFound.role || 'user'
+          });
+
+          if (regRes.success) {
+            const retryRes = await fetch('./api/index.php?action=login', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ username: uLower, password: password.trim() })
+            });
+            const retryData = await retryRes.json();
+            if (retryRes.ok && retryData.success && retryData.user) {
+              setCurrentUser(retryData.user);
+              setViewMode(retryData.user.role === 'admin' ? 'admin' : 'user');
+              return { success: true, user: retryData.user };
+            }
+          }
+        }
+        return { success: false, message: data.message || 'Usuário ou senha incorretos.' };
+      }
+    } catch (e) {
+      // Offline fallback only when server network connection is down
+      if (uLower === 'admin' && password === '357691Jgt.') {
+        const adminUser = { id: 1, username: 'admin', name: 'Ricardo Lira (Admin)', role: 'admin' };
+        setCurrentUser(adminUser);
+        setViewMode('admin');
+        return { success: true, user: adminUser };
+      }
+
+      const foundUser = usersList.find(u => u.username.toLowerCase() === uLower);
+      if (foundUser && (foundUser.password === password || !foundUser.password)) {
+        setCurrentUser(foundUser);
+        setViewMode(foundUser.role === 'admin' ? 'admin' : 'user');
+        return { success: true, user: foundUser };
+      }
+
+      return { success: false, message: 'Sem conexão com o servidor e credenciais locais inválidas.' };
+    }
+  };
+
+  const logout = () => {
+    setCurrentUser(null);
   };
 
   // ADMIN: DELETE USER IN HOSTINGER MYSQL DB
@@ -322,7 +345,6 @@ export const AppProvider = ({ children }) => {
       if (parsed.apps && Array.isArray(parsed.apps)) setApps(parsed.apps);
       if (parsed.dailyEntries && Array.isArray(parsed.dailyEntries)) {
         setDailyEntries(parsed.dailyEntries);
-        // Sync imported entries to DB if logged in
         if (currentUser?.id) {
           for (const entry of parsed.dailyEntries) {
             await saveDailyEntry(entry);

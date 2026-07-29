@@ -2,9 +2,13 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="./assets/icon-C1_RCjtk-C1_RCjtk-C1_RCjtk-C1_RCjtk-C1_RCjtk.svg" />
-    <link rel="apple-touch-icon" href="./assets/apple-touch-icon--au05UUi--au05UUi--au05UUi--au05UUi--au05UUi.png" />
-    <link rel="manifest" href="./assets/manifest-7cOfLdPf-7cOfLdPf-7cOfLdPf-7cOfLdPf-7cOfLdPf.json" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./assets/apple-touch-icon--au05UUi.png" />
+    <link rel="manifest" href="./assets/manifest-7cOfLdPf.json" />
     
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#0b0f19" />
@@ -18,15 +22,17 @@
     <meta name="mobile-web-app-capable" content="yes" />
     
     <title>ControlDriver — Gestão para Motoristas</title>
-    <script type="module" crossorigin src="./assets/index-BoDfhj-r.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DNHayypg.css">
+    <script type="module" crossorigin src="./assets/index-DVlUj4Ly.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C4jRzgpk.css">
   </head>
   <body>
     <div id="root"></div>
     <script>
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js').catch(err => console.log('SW reg error:', err));
+          navigator.serviceWorker.register('./sw.js').then(reg => {
+            reg.update();
+          }).catch(err => console.log('SW reg error:', err));
         });
       }
     </script>
